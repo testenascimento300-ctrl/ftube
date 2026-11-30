@@ -155,3 +155,11 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# FTube: dados privados e backups locais
+data/
+backups/
+*.backup
+*.backup-*
+ftube@0.1.0
+/vite
