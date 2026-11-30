@@ -333,8 +333,9 @@ export async function handleAuthRequest(req, res, url) {
     }
 
     if (route === '/api/auth/logout' && req.method === 'POST') {
+      const secure = process.env.NODE_ENV === 'production' ? '; Secure' : ''
       send(res, 200, { ok: true }, {
-        'Set-Cookie': 'ftube_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'
+        'Set-Cookie': `ftube_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`
       })
       return true
     }

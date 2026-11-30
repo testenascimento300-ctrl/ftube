@@ -247,10 +247,29 @@ function App() {
   }
 
   async function logoutAccount() {
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
-    setAccount(null)
-    setAdminUsers([])
-    setAuthMessage('Você saiu da sua conta.')
+    setAuthBusy(true)
+    setAuthMessage('')
+    try {
+      const response = await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'same-origin'
+      })
+      if (!response.ok) throw new Error('O servidor não confirmou o logout.')
+
+      const check = await fetch('/api/auth/me', { credentials: 'same-origin' })
+      const data = await check.json()
+      if (data.user) throw new Error('A sessão ainda está ativa. Tente sair novamente.')
+
+      setAccount(null)
+      setYoutubeAccount(null)
+      setYoutubeAccountMessage('')
+      setAdminUsers([])
+      setAuthMessage('Você saiu da sua conta.')
+    } catch (error) {
+      setAuthMessage(error instanceof Error ? error.message : 'Não foi possível sair da conta.')
+    } finally {
+      setAuthBusy(false)
+    }
   }
 
   async function loadAdminUsers() {
@@ -458,14 +477,37 @@ function App() {
 
   function playVideo(id: number, keepQueue = false) {
     if (!keepQueue) {
-      const nextQueue = [
-        id,
-        ...homeVideos
-          .filter(v => v.id !== id && Boolean(v.embedUrl?.includes('youtube')))
-          .slice(0, 6)
-          .map(v => v.id)
-      ]
-      setPlaybackQueue(nextQueue)
+      const currentVideo = allVideos.find(video => video.id === id)
+      const terms = new Set(
+        `${currentVideo?.title || ''} ${currentVideo?.channel || ''} ${currentVideo?.tag || ''}`
+          .toLocaleLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .split(/[^a-z0-9]+/)
+          .filter(word => word.length >= 3)
+      )
+
+      const related = currentVideo
+        ? allVideos
+            .filter(video => video.id !== id && Boolean(video.embedUrl?.includes('youtube')))
+            .map(video => {
+              const candidate = `${video.title} ${video.channel} ${video.tag || ''}`
+                .toLocaleLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+              const overlap = candidate.split(/[^a-z0-9]+/).filter(word => terms.has(word)).length
+              const sameChannel = video.channel === currentVideo.channel ? 3 : 0
+              const sameCategory =
+                currentVideo.category !== 'YouTube' && video.category === currentVideo.category ? 1 : 0
+              return { video, score: overlap + sameChannel + sameCategory }
+            })
+            .filter(item => item.score > 0)
+            .sort((x, y) => y.score - x.score)
+            .slice(0, 6)
+            .map(item => item.video.id)
+        : []
+
+      setPlaybackQueue([id, ...related])
     }
     setPreviousPage(page)
     setPlaying(id)
@@ -748,12 +790,9 @@ function App() {
   const selectedVideo = allVideos.find(video => video.id === playing)
 
   const watchRecommendations = playbackQueue.length
-    ? playbackQueue.slice(1)
-        .map(id => allVideos.find(video => video.id === id))
+    ? playbackQueue.slice(1).map(id => allVideos.find(video => video.id === id))
         .filter((video): video is Video => Boolean(video))
-    : selectedVideo
-      ? homeVideos.filter(v => v.id !== selectedVideo.id && Boolean(v.embedUrl?.includes('youtube'))).slice(0, 6)
-      : []
+    : []
 
   function playNextVisibleVideo() {
     if (!selectedVideo) return
